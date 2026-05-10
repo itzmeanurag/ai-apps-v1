@@ -11,12 +11,12 @@
 │   Browser (Thymeleaf UI)    REST Client    Python MCP Client                │
 │   http://localhost:8080     curl / Postman  requests.post("/mcp/chat")      │
 └──────────────────────────────────┬──────────────────────────────────────────┘
-                                   │ HTTPS
+                                   │ HTTP
 ┌──────────────────────────────────▼──────────────────────────────────────────┐
 │                         SPRING BOOT APPLICATION                             │
 │                                                                             │
 │  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │                        FILTER CHAIN                                  │   │
+│  │                        FILTER CHAIN (Order 1-4)                      │   │
 │  │  RequestCorrelation → SecurityHeaders → RateLimit → JwtAuth         │   │
 │  └──────────────────────────────┬──────────────────────────────────────┘   │
 │                                 │                                           │
@@ -67,7 +67,7 @@
 | `AppProperties` | `@ConfigurationProperties` | Dot-access wrapper for all `app.*` YAML config |
 | `AppConfig` | `@Configuration` | ObjectMapper, Caffeine CacheManager, ThreadPoolTaskExecutor |
 | `AiConfig` | `@Configuration` | Spring AI `ChatClient` bean with default system prompt |
-| `SecurityConfig` | `@Configuration` | JWT filter chain, CORS, RBAC rules (ordered correctly) |
+| `SecurityConfig` | `@Configuration` | JWT filter chain, CORS, RBAC rules (specific before wildcard) |
 | `WebConfig` | `@Configuration` | Registers `RequestLoggingInterceptor` for `/api/**` |
 | `GracefulShutdownConfig` | `@Configuration` | 30-second Tomcat connector drain on `ContextClosedEvent` |
 | `RequestCorrelationFilter` | `OncePerRequestFilter` | Assigns UUID correlation ID, puts in MDC + response header |
@@ -155,36 +155,24 @@ POST /mcp/chat  {"query": "How many pending leave requests are there?"}
   └─ McpChatOrchestrator.orchestrate(query, maxIterations=5)
        │
        ├─ ITERATION 1
-       │    Build prompt:
-       │      "Available tools: employee_info, leave_requests, expenses..."
-       │      "User query: How many pending leave requests are there?"
-       │
-       │    ChatClient.prompt().system(REACT_SYSTEM_PROMPT).user(prompt).call()
-       │
-       │    LLM responds:
-       │      TOOL_CALL: {"tool": "leave_requests", "args": {"status": "PENDING"}}
+       │    Build prompt with all 6 tool descriptions
+       │    ChatClient → Ollama → Mistral 7B
+       │    LLM output: TOOL_CALL: {"tool": "leave_requests", "args": {"status": "PENDING"}}
        │
        │    parseToolCall() → McpToolCall{toolName="leave_requests", args={status=PENDING}}
-       │
-       │    McpToolExecutor.execute(toolCall)
-       │      → McpDatabaseService.getLeaveRequests(null, "PENDING")
-       │      → SQL: SELECT lr.*, e.first_name, e.last_name FROM leave_requests lr
-       │              JOIN employees e ON lr.employee_id = e.id
-       │              WHERE lr.status = 'PENDING' ORDER BY lr.created_at DESC
-       │      → Returns: [{id:3, employee_id:3, leave_type:PTO, ...}, ...]
+       │    McpToolExecutor.execute() → McpDatabaseService.getLeaveRequests(null, "PENDING")
+       │    SQL: SELECT lr.*, e.first_name, e.last_name FROM leave_requests lr
+       │         JOIN employees e ON lr.employee_id = e.id WHERE lr.status = 'PENDING'
+       │    Result: [{id:3, employee: "Carol Williams", ...}, {id:4, employee: "Emma Brown", ...}]
        │
        ├─ ITERATION 2
        │    Append tool result to conversation history
-       │    "Tool result for leave_requests: [{...}]"
-       │    "Now provide a helpful answer based on the tool result:"
+       │    ChatClient → Ollama → Mistral 7B
+       │    LLM output (no TOOL_CALL):
+       │      "There are 2 pending leave requests: Carol Williams (PTO Aug 1-5)
+       │       and Emma Brown (PTO Sep 10-12)."
        │
-       │    ChatClient.prompt()...call()
-       │
-       │    LLM responds (no TOOL_CALL):
-       │      "There are currently 2 pending leave requests: Carol Williams
-       │       (PTO, Aug 1–5) and Emma Brown (PTO, Sep 10–12)."
-       │
-       └─ Return final answer (no TOOL_CALL detected → exit loop)
+       └─ Return final answer
 ```
 
 ---
@@ -195,7 +183,7 @@ POST /mcp/chat  {"query": "How many pending leave requests are there?"}
 |---|---|---|
 | `UserRepository` | `ConcurrentHashMap` | All reads/writes atomic |
 | `DocumentRepository` | `ConcurrentHashMap` | All reads/writes atomic |
-| `RetrievalService` BM25 index | `synchronized` methods + `CopyOnWriteArrayList` | Index rebuild is synchronized; reads are lock-free |
+| `RetrievalService` BM25 index | `synchronized` methods + `CopyOnWriteArrayList` | Index rebuild synchronized; reads lock-free |
 | `SessionRepository` | Per-session `ReentrantLock` | Different sessions never block each other |
 | `AuditService` JSONL writer | `ReentrantLock` | Single writer lock across all threads |
 | `FeedbackService` JSONL writer | `ReentrantLock` | Same pattern as AuditService |
@@ -263,8 +251,8 @@ spring:
 
 ### User Store: In-memory → Database
 
-Replace `UserRepository` (ConcurrentHashMap) with a JPA `@Repository` backed by the `users` table. `UserDetailsServiceImpl` requires no changes — it only calls `findByUsername()`.
+Replace `UserRepository` (`ConcurrentHashMap`) with a JPA `@Repository` backed by a `users` table. `UserDetailsServiceImpl` requires no changes — it only calls `findByUsername()`.
 
 ### Session Store: File-based → Redis
 
-Replace `SessionRepository` file I/O with `RedisTemplate<String, SessionEntity>`. The `MemoryService` interface requires no changes.
+Replace `SessionRepository` file I/O with `RedisTemplate<String, SessionEntity>`. `MemoryService` requires no changes — it only calls `findById()`, `save()`, `deleteById()`.

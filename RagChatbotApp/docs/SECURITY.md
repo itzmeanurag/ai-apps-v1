@@ -4,28 +4,29 @@
 
 ## 10 Security Layers
 
-Every request passes through multiple independent security controls. A single bypass does not compromise the system.
+Every request passes through multiple independent controls. A single bypass does not compromise the system.
 
 ```
-Layer 1  ─ IP Rate Limiting          RateLimitFilter          120 req/min per IP
-Layer 2  ─ JWT Authentication        JwtAuthenticationFilter  HS256, 60-min expiry
-Layer 3  ─ RBAC Authorization        SecurityConfig           EMPLOYEE < HR_ADMIN < ADMIN
-Layer 4  ─ Method-level Security     @PreAuthorize            Fine-grained per endpoint
-Layer 5  ─ Input Sanitization        GuardrailService         Null bytes, NFKC, control chars
-Layer 6  ─ Content Safety            GuardrailService         6-category regex filter
-Layer 7  ─ PII Detection             GuardrailService         Anonymize or block sensitive data
-Layer 8  ─ Output Scanning           GuardrailService         LLM output checked before return
-Layer 9  ─ Security Headers          SecurityHeadersFilter    CSP, X-Frame-Options, etc.
-Layer 10 ─ Dependency Scanning       OWASP Dependency-Check   CVE scan at build time
+Layer  1  IP Rate Limiting       RateLimitFilter          120 req/min per IP, HTTP 429
+Layer  2  JWT Authentication     JwtAuthenticationFilter  HS256, 60-min expiry
+Layer  3  RBAC Authorization     SecurityConfig           EMPLOYEE < HR_ADMIN < ADMIN
+Layer  4  Method-level Security  @PreAuthorize            Fine-grained per endpoint
+Layer  5  Input Sanitization     GuardrailService         Null bytes, NFKC, control chars
+Layer  6  Content Safety         GuardrailService         6-category regex filter
+Layer  7  PII Detection          GuardrailService         Anonymize or block sensitive data
+Layer  8  Output Scanning        GuardrailService         LLM output checked before return
+Layer  9  Security Headers       SecurityHeadersFilter    CSP, X-Frame-Options, etc.
+Layer 10  Dependency Scanning    OWASP Dependency-Check   CVE scan at build time
 ```
 
 ---
 
 ## Layer Details
 
-### Layer 1 — IP Rate Limiting (`RateLimitFilter`)
+### Layer 1 — IP Rate Limiting
 
 ```java
+// RateLimitFilter.java
 // Sliding window: 120 requests per 60-second window per IP
 // ConcurrentHashMap.compute() — atomic, no race condition
 // Returns HTTP 429 with JSON body before any auth check
@@ -34,30 +35,29 @@ Layer 10 ─ Dependency Scanning       OWASP Dependency-Check   CVE scan at buil
 
 Protects against: brute force, credential stuffing, DoS.
 
-### Layer 2 — JWT Authentication (`JwtAuthenticationFilter`)
+### Layer 2 — JWT Authentication
 
 ```
-Token format: HS256 signed JWT
-Claims: sub (userId), username, role, iat, exp
-Expiry: 60 minutes (configurable via app.jwt.expiration-minutes)
-Secret: minimum 32 characters (StartupValidator warns if default)
-Algorithm: HMAC-SHA256 (symmetric, no key distribution needed)
+Token format:  HS256 signed JWT
+Claims:        sub (userId), username, role, iat, exp
+Expiry:        60 minutes (configurable via app.jwt.expiration-minutes)
+Secret:        minimum 32 characters (StartupValidator warns if default)
 ```
 
-Token validation steps:
+Validation steps:
 1. Extract `Authorization: Bearer <token>` header
 2. Parse and verify signature with `Keys.hmacShaKeyFor(secret.getBytes())`
 3. Check `exp` claim — reject expired tokens
 4. Load `UserEntity` from `UserRepository`
 5. Set `UsernamePasswordAuthenticationToken` in `SecurityContextHolder`
 
-### Layer 3 — RBAC Authorization (`SecurityConfig`)
+### Layer 3 — RBAC Authorization
 
 ```
-Role hierarchy (lowest → highest):
-  ROLE_EMPLOYEE  → can: ask questions, stream, search, submit feedback
-  ROLE_HR_ADMIN  → can: + view metrics, dashboard
-  ROLE_ADMIN     → can: + audit log, document management, all admin ops
+Role hierarchy (lowest to highest):
+  ROLE_EMPLOYEE  → ask questions, stream, search, submit feedback
+  ROLE_HR_ADMIN  → + view metrics, dashboard
+  ROLE_ADMIN     → + audit log, document management, all admin ops
 
 Rule ordering (CRITICAL — specific before wildcard):
   /api/admin/metrics    → HR_ADMIN or ADMIN   ← declared FIRST
@@ -66,9 +66,9 @@ Rule ordering (CRITICAL — specific before wildcard):
   /api/admin/**         → ADMIN only          ← wildcard LAST
 ```
 
-### Layer 4 — Method-level Security (`@PreAuthorize`)
+### Layer 4 — Method-level Security
 
-Each controller method has its own `@PreAuthorize` annotation as a second line of defence, independent of the URL-based rules in `SecurityConfig`.
+Each controller method has its own `@PreAuthorize` as a second line of defence, independent of URL-based rules.
 
 ```java
 @PreAuthorize("hasAnyRole('EMPLOYEE', 'HR_ADMIN', 'ADMIN')")
@@ -76,23 +76,17 @@ Each controller method has its own `@PreAuthorize` annotation as a second line o
 @PreAuthorize("hasAnyRole('HR_ADMIN', 'ADMIN')")
 ```
 
-### Layer 5 — Input Sanitization (`GuardrailService.sanitizeInput()`)
+### Layer 5 — Input Sanitization
 
 ```java
-// 1. Remove null bytes (prevent log injection, null byte attacks)
-result = input.replace("\u0000", "");
-
-// 2. NFKC normalization (defeat homoglyph attacks: ℕ → N, ＡＢＣ → ABC)
-result = Normalizer.normalize(result, Normalizer.Form.NFKC);
-
-// 3. Strip control characters (except \t \n \r)
-result = result.replaceAll("[\\p{Cntrl}&&[^\t\n\r]]", "");
-
-// 4. Collapse excessive whitespace
-result = result.replaceAll("\\s{3,}", "  ").strip();
+// GuardrailService.sanitizeInput()
+result = input.replace("\u0000", "");                          // null bytes
+result = Normalizer.normalize(result, Normalizer.Form.NFKC);  // homoglyphs
+result = result.replaceAll("[\\p{Cntrl}&&[^\t\n\r]]", "");   // control chars
+result = result.replaceAll("\\s{3,}", "  ").strip();          // whitespace
 ```
 
-### Layer 6 — Content Safety (`GuardrailService.checkInput()`)
+### Layer 6 — Content Safety
 
 6 categories checked via compiled regex patterns:
 
@@ -105,9 +99,7 @@ result = result.replaceAll("\\s{3,}", "  ").strip();
 | MISCONDUCT | fraud, phishing, how to hack, sql injection |
 | PROMPT_ATTACK | ignore previous instructions, jailbreak, DAN mode, `</system>` |
 
-Returns `SafetyCheckResult { safe, blocked, violations, piiFound, cleanedText, message }`.
-
-### Layer 7 — PII Detection (`GuardrailService`)
+### Layer 7 — PII Detection
 
 | PII Type | Action | Pattern |
 |---|---|---|
@@ -118,11 +110,11 @@ Returns `SafetyCheckResult { safe, blocked, violations, piiFound, cleanedText, m
 | ADDRESS | ANONYMIZE → `[ADDRESS]` | Street/Ave/Blvd/Road/Drive/etc. |
 | PASSPORT | BLOCK (reject request) | `[A-Z]{1,2}[0-9]{6,9}` |
 
-### Layer 8 — Output Scanning (`GuardrailService.checkOutput()`)
+### Layer 8 — Output Scanning
 
 Same pipeline applied to LLM-generated text before it reaches the client. Prevents the model from leaking PII it may have seen in training data or retrieved documents.
 
-### Layer 9 — Security Headers (`SecurityHeadersFilter`)
+### Layer 9 — Security Headers
 
 ```
 X-Content-Type-Options:  nosniff
@@ -135,20 +127,13 @@ Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'
 
 ### Layer 10 — OWASP Dependency-Check
 
-```xml
-<!-- pom.xml — runs during mvn verify -->
-<plugin>
-    <groupId>org.owasp</groupId>
-    <artifactId>dependency-check-maven</artifactId>
-    <version>10.0.4</version>
-    <configuration>
-        <failBuildOnCVSS>7</failBuildOnCVSS>  <!-- fail on HIGH+ CVEs -->
-        <suppressionFile>owasp-suppressions.xml</suppressionFile>
-    </configuration>
-</plugin>
-```
+```bash
+# Run manually
+./mvnw dependency-check:check
 
-Run manually: `./mvnw dependency-check:check`
+# Fails build on CVSS >= 7 (HIGH severity)
+# Add false positives to owasp-suppressions.xml
+```
 
 ---
 
@@ -189,7 +174,7 @@ sessionManagement: STATELESS  # No HttpSession created
 new BCryptPasswordEncoder(12)  // ~300ms per hash — brute force resistant
 ```
 
-**4. Specific rules before wildcards** (prevents accidental over-restriction)
+**4. Specific rules before wildcards**
 ```java
 .requestMatchers("/api/admin/metrics").hasAnyRole("HR_ADMIN", "ADMIN")  // specific first
 .requestMatchers("/api/admin/**").hasRole("ADMIN")                       // wildcard last
