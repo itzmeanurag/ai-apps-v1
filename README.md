@@ -126,7 +126,6 @@ Grounded Answer + Source Citations + Quality Score
 - **🔐 Production Auth** — Spring Security + JWT tokens + BCrypt passwords + role-based access (employee / hr_admin / admin)
 - **📊 Full Observability** — Spring Actuator health/metrics, Micrometer counters, audit logging, quality scoring
 - **🌊 Streaming** — Server-Sent Events (SSE) token-by-token output for instant perceived response
-- **🎓 18-Lesson Curriculum** — Every concept taught step-by-step in `lessons/`
 - **🔧 Document Ingestion Pipeline** — ETL readers for PDF, Word, text — chunked and embedded automatically
 
 ### Project Structure
@@ -240,37 +239,6 @@ curl -N http://localhost:8080/api/stream \
   -d '{"message": "Summarize the technical guide"}'
 ```
 
-### Default API Users
-
-| Username | Password | Role | Access |
-|---|---|---|---|
-| `admin` | `admin123` | admin | Everything |
-| `hr_manager` | `hr123` | hr_admin | Metrics + dashboard |
-| `employee1` | `emp123` | employee | Ask questions |
-
-### 18-Lesson Learning Path
-
-| # | File | Concept |
-|---|---|---|
-| 01 | `01_BasicChat.java` | Spring AI `ChatClient` — prompt → response |
-| 02 | `02_Embeddings.java` | Text → vectors, cosine similarity with `EmbeddingModel` |
-| 03 | `03_IngestDocuments.java` | `DocumentReader` + `TextSplitter` + `VectorStore` |
-| 04 | `04_RagChatbot.java` | Full retrieval + generation with `QuestionAnswerAdvisor` |
-| 05 | `05_Evaluation.java` | LLM-as-judge: relevance + groundedness scoring |
-| 06 | `06_StructuredOutput.java` | `BeanOutputConverter` — JSON → Java POJOs |
-| 07 | `07_ChatMemory.java` | `MessageChatMemoryAdvisor` — persistent conversation |
-| 08 | `08_PromptTemplates.java` | `PromptTemplate` + StringTemplate `.st` files |
-| 09 | `09_Guardrails.java` | Custom `RequestResponseAdvisor` — content safety |
-| 10 | `10_PiiDetection.java` | PII detection + anonymization advisor |
-| 11 | `11_InputSanitization.java` | Injection defence, input validation patterns |
-| 12 | `12_HybridSearch.java` | Keyword + vector + RRF + re-ranking |
-| 13 | `13_Streaming.java` | `Flux<String>` SSE token-by-token streaming |
-| 14 | `14_FunctionCalling.java` | Spring AI `@Tool` — LLM-driven function execution |
-| 15 | `15_HumanFeedback.java` | Ratings → structured training data |
-| 16 | `16_RagMonitoring.java` | Quality monitor + semantic cache |
-| 17 | `17_ApiAndAuth.java` | Spring Security + JWT + RBAC patterns |
-| 18 | `18_Configuration.java` | `@ConfigurationProperties` dot-access system |
-
 ---
 
 ## 🔬 AI Research Coverage
@@ -316,13 +284,13 @@ This repository is grounded in current AI research. Here's what each application
 
 | Quarter | Application | Description |
 |---|---|---|
-| ✅ Q1 2025 | `rag-chatbot-app` | Production RAG chatbot — complete |
-| 🔜 Q2 2025 | `multimodal-app` | Vision + language: image Q&A, PDF intelligence |
-| 🔜 Q2 2025 | `research-agent` | Autonomous web research agent with Spring AI tool calling |
-| 🔜 Q3 2025 | `llm-gateway` | Multi-model routing, semantic caching, cost tracking |
-| 🔜 Q3 2025 | `code-review-agent` | Automated PR review with security scanning |
-| 🔜 Q4 2025 | `data-analyst-agent` | Natural language → SQL → charts pipeline |
-| 🔜 Q4 2025 | `ai-observability` | LLM tracing, evaluation drift, production monitoring |
+| ✅ Q1 2026 | `rag-chatbot-app` | Production RAG chatbot — complete |
+| 🔜 Q2 2026 | `multimodal-app` | Vision + language: image Q&A, PDF intelligence |
+| 🔜 Q2 2026 | `research-agent` | Autonomous web research agent with Spring AI tool calling |
+| 🔜 Q3 2026 | `llm-gateway` | Multi-model routing, semantic caching, cost tracking |
+| 🔜 Q3 2026 | `code-review-agent` | Automated PR review with security scanning |
+| 🔜 Q4 2026 | `data-analyst-agent` | Natural language → SQL → charts pipeline |
+| 🔜 Q4 2026 | `ai-observability` | LLM tracing, evaluation drift, production monitoring |
 
 ---
 
