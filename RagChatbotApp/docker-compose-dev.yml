@@ -1,0 +1,51 @@
+version: "3.9"
+
+# ── Dev stack: app (H2 inside) + chromadb + ollama ────────────────────────────
+
+services:
+
+  app:
+    build: .
+    container_name: rag-chatbot-dev
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      OLLAMA_BASE_URL: http://ollama:11434
+      CHROMA_HOST: chromadb
+      CHROMA_PORT: 8000
+    depends_on:
+      - chromadb
+      - ollama
+    volumes:
+      - ./data:/app/data
+    networks:
+      - rag-dev-network
+
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: rag-chromadb-dev
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma-dev-data:/chroma/chroma
+    networks:
+      - rag-dev-network
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: rag-ollama-dev
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-dev-data:/root/.ollama
+    networks:
+      - rag-dev-network
+
+volumes:
+  chroma-dev-data:
+  ollama-dev-data:
+
+networks:
+  rag-dev-network:
+    driver: bridge

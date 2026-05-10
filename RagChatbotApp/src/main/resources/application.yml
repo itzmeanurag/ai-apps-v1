@@ -1,0 +1,173 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/plain
+  error:
+    include-message: never
+    include-stacktrace: never
+  # Graceful shutdown — 30s drain
+  shutdown: graceful
+
+spring:
+  application:
+    name: rag-chatbot-app
+
+  # Java 21 virtual threads
+  threads:
+    virtual:
+      enabled: true
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+  # ── Spring AI — Ollama ──────────────────────────────────────────────────────
+  ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: ${OLLAMA_CHAT_MODEL:mistral}
+        options:
+          temperature: 0.7
+          num-predict: 1024
+          top-p: 0.9
+      embedding:
+        model: ${OLLAMA_EMBED_MODEL:nomic-embed-text}
+
+    # ── ChromaDB Vector Store ─────────────────────────────────────────────────
+    vectorstore:
+      chroma:
+        host: ${CHROMA_HOST:localhost}
+        port: ${CHROMA_PORT:8000}
+        collection-name: rag_documents
+        initialize-schema: true
+
+  # ── JPA (overridden per profile) ─────────────────────────────────────────────
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: UTC
+
+  # ── Cache ─────────────────────────────────────────────────────────────────────
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=500,expireAfterWrite=300s
+
+  # ── Jackson ───────────────────────────────────────────────────────────────────
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: false
+    default-property-inclusion: non_null
+
+  # ── Thymeleaf ─────────────────────────────────────────────────────────────────
+  thymeleaf:
+    cache: false
+    encoding: UTF-8
+    mode: HTML
+
+# ── Actuator / Management ──────────────────────────────────────────────────────
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,loggers,shutdown
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+    shutdown:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: 1.0
+
+# ── Logging — structured JSON via logback-spring.xml ──────────────────────────
+logging:
+  config: classpath:logback-spring.xml
+
+# ── Resilience4j ──────────────────────────────────────────────────────────────
+resilience4j:
+  circuitbreaker:
+    instances:
+      ollama:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+      chroma:
+        sliding-window-size: 5
+        failure-rate-threshold: 60
+        wait-duration-in-open-state: 20s
+  ratelimiter:
+    instances:
+      chat-api:
+        limit-for-period: 60
+        limit-refresh-period: 1m
+        timeout-duration: 0s
+  retry:
+    instances:
+      ollama:
+        max-attempts: 3
+        wait-duration: 1s
+        retry-exceptions:
+          - java.io.IOException
+          - org.springframework.web.client.ResourceAccessException
+
+# ── App custom properties ──────────────────────────────────────────────────────
+app:
+  jwt:
+    secret: ${JWT_SECRET_KEY:change-me-in-production-must-be-32-chars-minimum}
+    expiration-minutes: 60
+    algorithm: HS256
+
+  retrieval:
+    top-k: 5
+    rerank-top-k: 3
+    bm25-weight: 0.4
+    vector-weight: 0.6
+    rrf-k: 60
+    similarity-threshold: 0.3
+
+  ingestion:
+    documents-path: ${DOCUMENTS_PATH:./data/documents}
+    chunk-size: 512
+    chunk-overlap: 64
+    auto-ingest: true
+
+  guardrails:
+    enable-content-safety: true
+    enable-pii-detection: true
+    enable-pii-anonymization: true
+    enable-output-scanning: true
+    max-input-length: 2000
+
+  memory:
+    buffer-size: 6
+    summary-threshold: 4
+    max-key-facts: 20
+    session-dir: ${SESSION_DIR:./data/sessions}
+    session-age-days: 30
+
+  audit:
+    log-file: ${AUDIT_LOG_FILE:./data/audit.jsonl}
+
+  mcp:
+    enabled: true
+    react-max-iterations: 5

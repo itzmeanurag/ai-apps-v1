@@ -1,0 +1,117 @@
+RAG CHATBOT SYSTEM – TECHNICAL DOCUMENTATION
+Java Edition | Version 1.0 | Spring Boot 3.5 + Spring AI 1.0
+============================================================
+
+1. SYSTEM OVERVIEW
+------------------
+The RAG (Retrieval-Augmented Generation) Chatbot is an enterprise AI assistant
+built with Java 21, Spring Boot 3.5, and Spring AI 1.0. It answers questions
+by retrieving relevant documents and generating grounded responses using a
+local LLM via Ollama.
+
+Architecture components:
+  - LLM:          Mistral 7B via Ollama (local inference, no API costs)
+  - Embeddings:   nomic-embed-text via Ollama (768 dimensions)
+  - Vector Store: ChromaDB (persistent, Spring AI auto-configured)
+  - API:          Spring Web REST + Spring Security JWT stateless
+  - Retrieval:    Hybrid BM25 + vector search with RRF fusion
+  - Memory:       3-layer (buffer + summary + facts) persisted as JSON
+  - Guardrails:   6-category content safety + PII detection/anonymization
+  - MCP:          Model Context Protocol server with 6 HR database tools
+
+2. QUICK START
+--------------
+Prerequisites:
+  - Java 21+
+  - Maven 3.9+ (or use ./mvnw wrapper)
+  - Ollama running locally (https://ollama.ai)
+  - Docker (for ChromaDB)
+
+Step 1: Pull AI models
+  $ ollama pull mistral
+  $ ollama pull nomic-embed-text
+
+Step 2: Start ChromaDB
+  $ docker run -p 8000:8000 chromadb/chroma
+
+Step 3: Build and run (dev profile with H2)
+  $ ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+
+Step 4: Access the application
+  - API:      http://localhost:8080
+  - H2 Console: http://localhost:8080/h2-console
+  - Actuator: http://localhost:8080/actuator/health
+
+3. API REFERENCE
+----------------
+Authentication:
+  POST /api/auth/login
+  Body: {"username": "admin", "password": "admin123"}
+  Returns: {"accessToken": "...", "tokenType": "Bearer", "role": "ADMIN"}
+
+Ask a question:
+  POST /api/chat/ask
+  Headers: Authorization: Bearer <token>
+  Body: {"message": "What is the vacation policy?", "sessionId": "optional"}
+  Returns: {"answer": "...", "sources": [...], "quality": {...}, "latencyMs": 123}
+
+Stream a response (SSE):
+  POST /api/chat/stream
+  Headers: Authorization: Bearer <token>, Accept: text/event-stream
+  Body: {"message": "Summarize the leave policy"}
+
+Health check:
+  GET /api/health
+  Returns: {"status": "UP", "service": "rag-chatbot-app", "version": "1.0.0"}
+
+MCP tools:
+  GET  /mcp/tools           — list all 6 HR database tools
+  POST /mcp/tools/execute   — execute a specific tool
+  POST /mcp/chat            — ReAct orchestrated natural language query
+
+4. RETRIEVAL PIPELINE
+---------------------
+4.1 BM25 (Lexical Search)
+  - Pure Java implementation of Okapi BM25 (k1=1.5, b=0.75)
+  - In-memory index rebuilt on document ingestion
+  - Returns top-K documents by BM25 score
+
+4.2 Vector Search (Semantic Search)
+  - Documents embedded with nomic-embed-text (768 dimensions)
+  - Stored in ChromaDB via Spring AI VectorStore
+  - Returns top-K documents by cosine similarity
+
+4.3 Reciprocal Rank Fusion (RRF)
+  - Merges BM25 and vector results
+  - Score = Σ 1/(k + rank_i) where k=60
+
+5. MEMORY SYSTEM
+----------------
+Layer 1 – Buffer: last 6 exchanges (full detail, in JSON session file)
+Layer 2 – Summary: LLM-compressed older exchanges (rolling)
+Layer 3 – Facts: key facts extracted from conversations
+
+Sessions persisted as JSON files in ./data/sessions/
+
+6. GUARDRAILS
+-------------
+6 safety categories: SEXUAL, VIOLENCE, HATE, INSULTS, MISCONDUCT, PROMPT_ATTACK
+PII detection: EMAIL, PHONE, SSN, CREDIT_CARD, ADDRESS, PASSPORT
+PII handling: ANONYMIZE (replace with [TYPE]) or BLOCK
+
+7. MCP DATABASE TOOLS
+---------------------
+Tool 1: get_employees          — list employees by department/status
+Tool 2: get_employee_by_id     — get employee details by ID
+Tool 3: get_leave_requests     — list leave requests by employee/status
+Tool 4: get_expense_reports    — list expense reports by employee/status
+Tool 5: get_performance_reviews — list reviews by employee/period
+Tool 6: get_open_positions     — list open jobs by department/status
+
+8. ROLES AND PERMISSIONS
+------------------------
+EMPLOYEE:  POST /api/chat/ask, POST /api/chat/stream, POST /api/admin/feedback
+HR_ADMIN:  + GET /api/admin/metrics, GET /api/admin/dashboard
+ADMIN:     + GET /api/admin/audit, POST /api/documents/**, DELETE /api/documents/**
+
+============================================================

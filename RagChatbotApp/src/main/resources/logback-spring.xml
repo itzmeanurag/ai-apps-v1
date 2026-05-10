@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+
+    <!-- ── Shared properties ──────────────────────────────────────────────── -->
+    <springProperty scope="context" name="appName"
+                    source="spring.application.name" defaultValue="rag-chatbot-app"/>
+
+    <!-- ── Console appender (structured JSON) ────────────────────────────── -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
+            <pattern>{"timestamp":"%d{yyyy-MM-dd'T'HH:mm:ss.SSSZ}","level":"%-5level","app":"${appName}","logger":"%logger{36}","thread":"%thread","correlationId":"%X{correlationId:-}","message":"%message"%replace("%exception{short}",'[\r\n]+',' '){"exception":"%replace(%exception{short}){'[\r\n]+',' '}"}%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- ── Rolling file appender ─────────────────────────────────────────── -->
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>./logs/rag-chatbot.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>./logs/rag-chatbot.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <timeBasedFileNamingAndTriggeringPolicy
+                    class="ch.qos.logback.core.rolling.SizeAndTimeBasedFNATP">
+                <maxFileSize>50MB</maxFileSize>
+            </timeBasedFileNamingAndTriggeringPolicy>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
+            <pattern>{"timestamp":"%d{yyyy-MM-dd'T'HH:mm:ss.SSSZ}","level":"%-5level","app":"${appName}","logger":"%logger{36}","thread":"%thread","correlationId":"%X{correlationId:-}","message":"%message"}%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- ── Dev profile: DEBUG, console only ──────────────────────────────── -->
+    <springProfile name="dev">
+        <root level="DEBUG">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+        <logger name="com.rag"                  level="DEBUG"/>
+        <logger name="org.springframework.ai"   level="DEBUG"/>
+        <logger name="org.springframework.security" level="DEBUG"/>
+        <logger name="org.hibernate.SQL"        level="DEBUG"/>
+    </springProfile>
+
+    <!-- ── Prod profile: INFO, console + file ────────────────────────────── -->
+    <springProfile name="prod">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="FILE"/>
+        </root>
+        <logger name="com.rag"                  level="INFO"/>
+        <logger name="org.springframework.ai"   level="WARN"/>
+        <logger name="org.springframework.security" level="WARN"/>
+    </springProfile>
+
+    <!-- ── Default (no profile): INFO, console only ──────────────────────── -->
+    <springProfile name="!dev &amp; !prod">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+        <logger name="com.rag" level="INFO"/>
+    </springProfile>
+
+</configuration>
