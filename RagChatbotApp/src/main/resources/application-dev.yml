@@ -1,0 +1,43 @@
+# ── DEV profile — H2 in-memory, DEBUG logging, H2 console ────────────────────
+spring:
+  datasource:
+    url: jdbc:h2:mem:ragdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;MODE=PostgreSQL;NON_KEYWORDS=VALUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+      settings:
+        web-allow-others: false
+
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    # Ensure JPA initialises after SQL scripts run
+    defer-datasource-initialization: true
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+      data-locations: classpath:data.sql
+      # Continue on error so duplicate inserts don't fail startup
+      continue-on-error: true
+
+  # ChromaDB — disable strict init in dev (may not be running)
+  ai:
+    vectorstore:
+      chroma:
+        initialize-schema: true
+
+app:
+  jwt:
+    secret: dev-secret-key-not-for-production-32ch
+  ingestion:
+    # Auto-ingest on startup in dev
+    auto-ingest: true

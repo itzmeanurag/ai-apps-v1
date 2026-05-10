@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>RAG Chatbot — Java Edition</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+               background: #0f172a; color: #e2e8f0; height: 100vh; display: flex; flex-direction: column; }
+        header { background: #1e293b; padding: 1rem 2rem; border-bottom: 1px solid #334155;
+                 display: flex; align-items: center; gap: 1rem; }
+        header h1 { font-size: 1.25rem; font-weight: 600; }
+        header span { font-size: 0.75rem; background: #22c55e; color: #000; padding: 2px 8px;
+                      border-radius: 9999px; font-weight: 600; }
+        #chat-container { flex: 1; overflow-y: auto; padding: 1.5rem 2rem; display: flex;
+                          flex-direction: column; gap: 1rem; max-width: 900px; width: 100%; margin: 0 auto; }
+        .message { max-width: 80%; padding: 0.75rem 1rem; border-radius: 12px; line-height: 1.5; }
+        .user    { background: #3b82f6; align-self: flex-end; border-bottom-right-radius: 4px; }
+        .bot     { background: #1e293b; align-self: flex-start; border-bottom-left-radius: 4px;
+                   border: 1px solid #334155; }
+        .sources { font-size: 0.75rem; color: #94a3b8; margin-top: 0.5rem; }
+        #input-area { background: #1e293b; border-top: 1px solid #334155; padding: 1rem 2rem; }
+        #input-row  { display: flex; gap: 0.75rem; max-width: 900px; margin: 0 auto; }
+        #message-input { flex: 1; background: #0f172a; border: 1px solid #334155; color: #e2e8f0;
+                         padding: 0.75rem 1rem; border-radius: 8px; font-size: 0.95rem; resize: none; }
+        #message-input:focus { outline: none; border-color: #3b82f6; }
+        button { background: #3b82f6; color: white; border: none; padding: 0.75rem 1.5rem;
+                 border-radius: 8px; cursor: pointer; font-weight: 600; transition: background 0.2s; }
+        button:hover { background: #2563eb; }
+        button:disabled { background: #475569; cursor: not-allowed; }
+        #login-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+                         display: flex; align-items: center; justify-content: center; z-index: 100; }
+        #login-box { background: #1e293b; padding: 2rem; border-radius: 12px; width: 360px;
+                     border: 1px solid #334155; }
+        #login-box h2 { margin-bottom: 1.5rem; font-size: 1.25rem; }
+        #login-box input { width: 100%; background: #0f172a; border: 1px solid #334155;
+                           color: #e2e8f0; padding: 0.6rem 0.8rem; border-radius: 6px;
+                           margin-bottom: 0.75rem; font-size: 0.9rem; }
+        #login-error { color: #f87171; font-size: 0.85rem; margin-bottom: 0.5rem; display: none; }
+        .typing { color: #94a3b8; font-style: italic; }
+    </style>
+</head>
+<body>
+
+<!-- Login overlay -->
+<div id="login-overlay">
+    <div id="login-box">
+        <h2>☕ RAG Chatbot Login</h2>
+        <input type="text"     id="username" placeholder="Username" value="employee1"/>
+        <input type="password" id="password" placeholder="Password" value="emp123"/>
+        <div id="login-error">Invalid credentials</div>
+        <button onclick="login()" style="width:100%">Sign In</button>
+        <p style="margin-top:1rem;font-size:0.75rem;color:#64748b">
+            admin/admin123 · hr_manager/hr123 · employee1/emp123
+        </p>
+    </div>
+</div>
+
+<header>
+    <h1>☕ RAG Chatbot</h1>
+    <span>Java + Spring AI</span>
+    <span id="role-badge" style="background:#6366f1;display:none"></span>
+    <span style="margin-left:auto;font-size:0.8rem;color:#64748b" id="session-label"></span>
+</header>
+
+<div id="chat-container">
+    <div class="message bot">
+        👋 Hello! I'm your AI assistant powered by <strong>Mistral + ChromaDB + Spring AI</strong>.
+        Ask me anything about company policies or HR topics.
+    </div>
+</div>
+
+<div id="input-area">
+    <div id="input-row">
+        <textarea id="message-input" rows="2" placeholder="Ask a question..." onkeydown="handleKey(event)"></textarea>
+        <button id="send-btn" onclick="sendMessage()">Send</button>
+    </div>
+</div>
+
+<script>
+    let token = null;
+    let sessionId = 'sess-' + Math.random().toString(36).substring(2, 10);
+
+    document.getElementById('session-label').textContent = 'Session: ' + sessionId;
+
+    async function login() {
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        try {
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username, password})
+            });
+            if (!res.ok) { document.getElementById('login-error').style.display = 'block'; return; }
+            const data = await res.json();
+            token = data.accessToken;
+            document.getElementById('login-overlay').style.display = 'none';
+            const badge = document.getElementById('role-badge');
+            badge.textContent = data.role;
+            badge.style.display = 'inline';
+        } catch (e) {
+            document.getElementById('login-error').style.display = 'block';
+        }
+    }
+
+    async function sendMessage() {
+        const input = document.getElementById('message-input');
+        const msg = input.value.trim();
+        if (!msg || !token) return;
+
+        input.value = '';
+        appendMessage(msg, 'user');
+
+        const btn = document.getElementById('send-btn');
+        btn.disabled = true;
+
+        const typing = appendMessage('Thinking...', 'bot typing');
+
+        try {
+            const res = await fetch('/api/chat/ask', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token},
+                body: JSON.stringify({message: msg, sessionId})
+            });
+            const data = await res.json();
+            typing.remove();
+
+            let content = data.answer || data.message || 'No response';
+            if (data.sources && data.sources.length > 0) {
+                const srcs = data.sources.map(s => s.metadata?.source || s.id || 'doc').join(', ');
+                content += '<div class="sources">📄 Sources: ' + srcs + '</div>';
+            }
+            appendMessage(content, 'bot', true);
+        } catch (e) {
+            typing.remove();
+            appendMessage('Error: ' + e.message, 'bot');
+        } finally {
+            btn.disabled = false;
+            input.focus();
+        }
+    }
+
+    function appendMessage(text, cls, isHtml = false) {
+        const container = document.getElementById('chat-container');
+        const div = document.createElement('div');
+        div.className = 'message ' + cls;
+        if (isHtml) div.innerHTML = text; else div.textContent = text;
+        container.appendChild(div);
+        container.scrollTop = container.scrollHeight;
+        return div;
+    }
+
+    function handleKey(e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    }
+</script>
+</body>
+</html>
