@@ -1,0 +1,121 @@
+# ============================================================
+# Java / Spring Boot / Spring AI — .gitignore
+# ============================================================
+
+# ── Compiled output ─────────────────────────────────────────
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+*.zip
+*.tar.gz
+*.rar
+
+# ── Build directories ────────────────────────────────────────
+target/
+build/
+out/
+bin/
+dist/
+
+# ── Maven ────────────────────────────────────────────────────
+.mvn/wrapper/maven-wrapper.jar
+!.mvn/wrapper/maven-wrapper.properties
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+
+# ── Gradle ───────────────────────────────────────────────────
+.gradle/
+gradle-app.setting
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+.gradletasknamecache
+
+# ── IDE — IntelliJ IDEA ──────────────────────────────────────
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+.idea_modules/
+
+# ── IDE — Eclipse ────────────────────────────────────────────
+.classpath
+.project
+.settings/
+.factorypath
+bin/
+
+# ── IDE — VS Code ────────────────────────────────────────────
+.vscode/
+!.vscode/extensions.json
+
+# ── IDE — NetBeans ───────────────────────────────────────────
+nbproject/private/
+nbbuild/
+nbdist/
+.nb-gradle/
+
+# ── Spring Boot ──────────────────────────────────────────────
+spring-shell.log
+*.log
+logs/
+
+# ── Application secrets & environment ───────────────────────
+.env
+.env.*
+!.env.example
+application-local.yml
+application-local.properties
+application-secret.yml
+application-secret.properties
+**/src/main/resources/application-prod.yml
+**/src/main/resources/application-prod.properties
+
+# ── AI / Vector DB / Model artifacts ────────────────────────
+*.bin
+*.gguf
+*.ggml
+*.safetensors
+*.pt
+*.pth
+*.onnx
+chroma-data/
+vector-store/
+embeddings-cache/
+model-cache/
+
+# ── OS ───────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# ── Test output ──────────────────────────────────────────────
+test-results/
+surefire-reports/
+failsafe-reports/
+jacoco.exec
+*.exec
+
+# ── Docker ───────────────────────────────────────────────────
+.dockerignore
+
+# ── Misc ─────────────────────────────────────────────────────
+*.swp
+*.swo
+*~
+*.orig
+*.bak
+HELP.md
